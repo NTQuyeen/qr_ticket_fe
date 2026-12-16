@@ -1,0 +1,117 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/network/network_providers.dart';
+import '../../data/datasources/event_remote_data_source.dart';
+import '../../data/models/event.dart';
+import '../../data/models/event_category.dart';
+import '../../data/repositories/event_repository.dart';
+
+import '../../../../features/organizer/data/models/organizer_event_statistics.dart';
+import '../../../../features/organizer/data/repositories/organizer_event_statistics_repository.dart';
+
+import '../../../../features/organizer/data/models/organizer_event_attendee.dart';
+import '../../../../features/organizer/data/repositories/organizer_event_attendee_repository.dart';
+
+final eventRemoteDataSourceProvider = Provider<EventRemoteDataSource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return EventRemoteDataSource(dio);
+});
+
+final eventRepositoryProvider = Provider<EventRepository>((ref) {
+  final dataSource = ref.watch(eventRemoteDataSourceProvider);
+  return EventRepository(dataSource);
+});
+
+// Public events
+final eventsProvider = FutureProvider<List<Event>>((ref) {
+  final repository = ref.watch(eventRepositoryProvider);
+  return repository.getEvents();
+});
+
+class EventFilter {
+  const EventFilter({this.keyword = '', this.categoryId});
+
+  final String keyword;
+  final int? categoryId;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is EventFilter &&
+        other.keyword == keyword &&
+        other.categoryId == categoryId;
+  }
+
+  @override
+  int get hashCode => Object.hash(keyword, categoryId);
+}
+
+final filteredEventsProvider = FutureProvider.family<List<Event>, EventFilter>((
+  ref,
+  filter,
+) {
+  final repository = ref.watch(eventRepositoryProvider);
+  return repository.getEvents(
+    keyword: filter.keyword,
+    categoryId: filter.categoryId,
+  );
+});
+final eventDetailProvider = FutureProvider.family<Event, int>((ref, eventId) {
+  final repository = ref.watch(eventRepositoryProvider);
+  return repository.getEventById(eventId);
+});
+
+final eventsByCategoryProvider = FutureProvider.family<List<Event>, int>((
+  ref,
+  categoryId,
+) {
+  final repository = ref.watch(eventRepositoryProvider);
+  return repository.getEventsByCategory(categoryId);
+});
+
+// Categories
+final eventCategoriesProvider = FutureProvider<List<EventCategory>>((ref) {
+  return ref.watch(eventRepositoryProvider).getCategories();
+});
+
+// Organizer events
+final myOrganizerEventsProvider = FutureProvider<List<Event>>((ref) {
+  return ref.watch(eventRepositoryProvider).getMyEvents();
+});
+
+final organizerEventDetailProvider = FutureProvider.family<Event, int>((
+  ref,
+  eventId,
+) {
+  return ref.watch(eventRepositoryProvider).getMyEventById(eventId);
+});
+
+//Event Statistics
+final organizerEventStatisticsRepositoryProvider =
+    Provider<OrganizerEventStatisticsRepository>((ref) {
+      final dio = ref.watch(dioProvider);
+
+      return OrganizerEventStatisticsRepository(dio);
+    });
+
+final organizerEventStatisticsProvider =
+    FutureProvider.family<OrganizerEventStatistics, int>((ref, eventId) {
+      final repository = ref.watch(organizerEventStatisticsRepositoryProvider);
+
+      return repository.getStatistics(eventId);
+    });
+
+// Organizer - Event attendees
+final organizerEventAttendeeRepositoryProvider =
+    Provider<OrganizerEventAttendeeRepository>((ref) {
+      final dio = ref.watch(dioProvider);
+
+      return OrganizerEventAttendeeRepository(dio);
+    });
+
+final organizerEventAttendeesProvider =
+    FutureProvider.family<List<OrganizerEventAttendee>, int>((ref, eventId) {
+      final repository = ref.watch(organizerEventAttendeeRepositoryProvider);
+
+      return repository.getAttendees(eventId);
+    });
