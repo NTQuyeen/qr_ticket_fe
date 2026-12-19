@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/event.dart';
+import '../../../../core/config/app_config.dart';
 
 class EventCard extends StatelessWidget {
   final Event event;
@@ -31,6 +32,7 @@ class EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final resolvedImageUrl = AppConfig.resolveImageUrl(event.imageUrl);
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -40,9 +42,9 @@ class EventCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (event.imageUrl != null && event.imageUrl!.trim().isNotEmpty)
+            if (resolvedImageUrl != null)
               Image.network(
-                event.imageUrl!,
+                resolvedImageUrl,
                 height: 180,
                 width: double.infinity,
                 fit: BoxFit.cover,

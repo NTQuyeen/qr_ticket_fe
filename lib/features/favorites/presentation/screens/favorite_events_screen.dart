@@ -7,7 +7,9 @@ import '../../../events/presentation/widgets/event_card.dart';
 import '../providers/favorite_providers.dart';
 
 class FavoriteEventsScreen extends ConsumerWidget {
-  const FavoriteEventsScreen({super.key});
+  const FavoriteEventsScreen({super.key, this.onExplorePressed});
+
+  final VoidCallback? onExplorePressed;
 
   Future<void> _toggleFavorite(
     BuildContext context,
@@ -107,8 +109,9 @@ class FavoriteEventsScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   Center(
                     child: FilledButton(
-                      onPressed: () => context.go('/events'),
-                      child: const Text('Khám phá sự kiện'),
+                      onPressed:
+                          onExplorePressed ?? () => context.go('/events'),
+                      child: const Text('Khám phá'),
                     ),
                   ),
                 ],

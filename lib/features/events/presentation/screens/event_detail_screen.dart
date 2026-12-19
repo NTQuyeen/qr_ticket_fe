@@ -17,6 +17,7 @@ import '../../../tickets/presentation/widgets/organizer_ticket_type_card.dart';
 
 import '../../data/models/event.dart';
 import '../../../favorites/presentation/providers/favorite_providers.dart';
+import '../../../../core/config/app_config.dart';
 
 class EventDetailScreen extends ConsumerStatefulWidget {
   final int eventId;
@@ -79,6 +80,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       // FIX LỖI LOGIC 1: Làm mới kho vé trên màn hình & reset số lượng đã chọn
       ref.invalidate(eventTicketTypesProvider(widget.eventId));
       ref.invalidate(myBookingsProvider);
+      ref.invalidate(myTicketsProvider);
       setState(() {
         _selectedQuantities = {};
       });
@@ -133,7 +135,10 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     final role = authState.value?.role.toUpperCase();
     final isOrganizer = role == 'ORGANIZER';
     final isParticipant = role == 'PARTICIPANT';
-    final favoriteIds = ref.watch(favoriteEventIdsProvider);
+    final favoriteEvents = isParticipant
+        ? (ref.watch(favoriteEventsProvider).value ?? const <Event>[])
+        : const <Event>[];
+    final favoriteIds = favoriteEvents.map((e) => e.id).toSet();
 
     final eventAsync = isOrganizer
         ? ref.watch(organizerEventDetailProvider(widget.eventId))
@@ -198,13 +203,13 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         ),
         data: (event) {
           final theme = Theme.of(context);
-
+          final resolvedImageUrl = AppConfig.resolveImageUrl(event.imageUrl);
           return ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              if (event.imageUrl != null && event.imageUrl!.trim().isNotEmpty)
+              if (resolvedImageUrl != null)
                 Image.network(
-                  event.imageUrl!,
+                  resolvedImageUrl,
                   width: double.infinity,
                   height: 240,
                   fit: BoxFit.cover,

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../events/data/models/event.dart';
 import '../providers/admin_event_providers.dart';
+import '../../../../core/network/api_exception.dart';
+import '../providers/admin_dashboard_providers.dart';
 
 class AdminEventManagementScreen extends ConsumerStatefulWidget {
   const AdminEventManagementScreen({super.key});
@@ -18,6 +20,7 @@ class _AdminEventManagementScreenState
 
   String _searchQuery = '';
   String _selectedStatus = 'ALL';
+  bool _isCancelling = false;
 
   @override
   void dispose() {
@@ -240,6 +243,73 @@ class _AdminEventManagementScreenState
     );
   }
 
+  Future<void> _confirmAndCancelEvent(Event event) async {
+    if (_isCancelling) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xác nhận hủy sự kiện'),
+        content: Text(
+          'Bạn có chắc chắn muốn hủy sự kiện "${event.title}"?\n\n'
+          'Toàn bộ vé còn hiệu lực và đơn đặt vé liên quan sẽ tự động bị hủy.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Hủy sự kiện'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isCancelling = true);
+    try {
+      await ref.read(adminEventRepositoryProvider).cancelEvent(event.id);
+      if (!mounted) return;
+
+      ref.invalidate(adminEventsProvider);
+      ref.invalidate(adminDashboardProvider);
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Đã hủy sự kiện và đồng bộ hủy các vé liên quan.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+        );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Không thể hủy sự kiện: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _isCancelling = false);
+      }
+    }
+  }
+
   // Xem chi tiết sự kiện
   void _showEventDetail(Event event) {
     showDialog<void>(
@@ -279,6 +349,17 @@ class _AdminEventManagementScreenState
           ),
 
           actions: [
+            if (event.status == 'PUBLISHED')
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: _isCancelling
+                    ? null
+                    : () {
+                        Navigator.pop(dialogContext);
+                        _confirmAndCancelEvent(event);
+                      },
+                child: const Text('Hủy sự kiện'),
+              ),
             TextButton(
               onPressed: () {
                 Navigator.pop(dialogContext);

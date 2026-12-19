@@ -43,6 +43,7 @@ class AuthRepositoryImpl {
   }
 
   Future<void> logout() => _tokenStorage.clearSession();
+  Future<void> updateStoredName(String name) => _tokenStorage.updateName(name);
 
   Future<AuthResponse?> restoreSession() async {
     final token = await _tokenStorage.getToken();

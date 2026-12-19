@@ -29,21 +29,34 @@ final eventsProvider = FutureProvider<List<Event>>((ref) {
 });
 
 class EventFilter {
-  const EventFilter({this.keyword = '', this.categoryId});
+  const EventFilter({
+    this.keyword = '',
+    this.categoryId,
+    this.timeFilter = 'ALL',
+    this.priceType = 'ALL',
+    this.sortBy = 'START_TIME_ASC',
+  });
 
   final String keyword;
   final int? categoryId;
+  final String timeFilter;
+  final String priceType;
+  final String sortBy;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is EventFilter &&
         other.keyword == keyword &&
-        other.categoryId == categoryId;
+        other.categoryId == categoryId &&
+        other.timeFilter == timeFilter &&
+        other.priceType == priceType &&
+        other.sortBy == sortBy;
   }
 
   @override
-  int get hashCode => Object.hash(keyword, categoryId);
+  int get hashCode =>
+      Object.hash(keyword, categoryId, timeFilter, priceType, sortBy);
 }
 
 final filteredEventsProvider = FutureProvider.family<List<Event>, EventFilter>((
@@ -54,6 +67,9 @@ final filteredEventsProvider = FutureProvider.family<List<Event>, EventFilter>((
   return repository.getEvents(
     keyword: filter.keyword,
     categoryId: filter.categoryId,
+    timeFilter: filter.timeFilter,
+    priceType: filter.priceType,
+    sortBy: filter.sortBy,
   );
 });
 final eventDetailProvider = FutureProvider.family<Event, int>((ref, eventId) {

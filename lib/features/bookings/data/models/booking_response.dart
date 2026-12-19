@@ -85,12 +85,31 @@ class TicketResponse {
   final String status;
   final DateTime? createdAt;
 
+  final int? bookingId;
+  final String? bookingCode;
+  final String? ticketTypeName;
+  final int? eventId;
+  final String? eventTitle;
+  final String? eventLocation;
+  final DateTime? eventStartTime;
+  final DateTime? eventEndTime;
+  final String? eventImageUrl;
+
   const TicketResponse({
     required this.id,
     required this.ticketCode,
     required this.qrToken,
     required this.status,
     this.createdAt,
+    this.bookingId,
+    this.bookingCode,
+    this.ticketTypeName,
+    this.eventId,
+    this.eventTitle,
+    this.eventLocation,
+    this.eventStartTime,
+    this.eventEndTime,
+    this.eventImageUrl,
   });
 
   factory TicketResponse.fromJson(Map<String, dynamic> json) {
@@ -101,7 +120,20 @@ class TicketResponse {
       status: json['status'] as String,
       createdAt: json['createdAt'] == null
           ? null
-          : DateTime.parse(json['createdAt'] as String),
+          : DateTime.tryParse(json['createdAt'].toString()),
+      bookingId: (json['bookingId'] as num?)?.toInt(),
+      bookingCode: json['bookingCode'] as String?,
+      ticketTypeName: json['ticketTypeName'] as String?,
+      eventId: (json['eventId'] as num?)?.toInt(),
+      eventTitle: json['eventTitle'] as String?,
+      eventLocation: json['eventLocation'] as String?,
+      eventStartTime: json['eventStartTime'] == null
+          ? null
+          : DateTime.tryParse(json['eventStartTime'].toString()),
+      eventEndTime: json['eventEndTime'] == null
+          ? null
+          : DateTime.tryParse(json['eventEndTime'].toString()),
+      eventImageUrl: json['eventImageUrl'] as String?,
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../providers/admin_dashboard_providers.dart';
 import '../../data/models/admin_dashboard.dart';
+import '../widgets/admin_overview_chart_card.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
@@ -17,6 +18,11 @@ class AdminDashboardScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
         actions: [
+          IconButton(
+            tooltip: 'Hồ sơ cá nhân',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () => context.push('/profile'),
+          ),
           IconButton(
             tooltip: 'Đăng xuất',
             icon: const Icon(Icons.logout),
@@ -79,7 +85,9 @@ class AdminDashboardScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 16),
+          AdminOverviewChartCard(dashboard: dashboard),
 
+          const SizedBox(height: 16),
           // Thống kê người dùng
           _sectionTitle('Quản lý người dùng'),
 

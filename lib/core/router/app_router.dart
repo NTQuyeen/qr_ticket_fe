@@ -6,7 +6,7 @@ import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/events/presentation/screens/event_detail_screen.dart';
-import '../../features/events/presentation/screens/event_list_screen.dart';
+
 
 import '../../features/bookings/data/models/booking_response.dart';
 import '../../features/bookings/presentation/screens/booking_result_screen.dart';
@@ -29,6 +29,9 @@ import '../../features/admin/presentation/screens/admin_participant_management_s
 import '../../features/admin/presentation/screens/admin_dashboard_screen.dart';
 import '../../features/admin/presentation/screens/admin_event_management_screen.dart';
 import '../../features/favorites/presentation/screens/favorite_events_screen.dart';
+import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/events/presentation/screens/participant_home_screen.dart';
+import '../../features/tickets/presentation/screens/my_tickets_screen.dart';
 
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
@@ -59,6 +62,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // Chỉ người tham gia mới được truy cập chức năng đặt vé.
       if (loggedIn &&
           (location == '/my-bookings' ||
+              location == '/my-tickets' ||
               location == '/booking-result' ||
               location == '/ticket-qr' ||
               location == '/favorites') &&
@@ -100,7 +104,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(path: '/register', builder: (context, state) => RegisterScreen()),
-      GoRoute(path: '/events', builder: (context, state) => EventListScreen()),
+      GoRoute(
+        path: '/events',
+        builder: (context, state) => const ParticipantHomeScreen(),
+      ),
+      GoRoute(
+        path: '/my-tickets',
+        builder: (context, state) => const MyTicketsScreen(),
+      ),
       GoRoute(
         path: '/events/:id',
         builder: (context, state) {
@@ -140,6 +151,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/favorites',
         builder: (context, state) => const FavoriteEventsScreen(),
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
       ),
 
       GoRoute(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../events/presentation/providers/event_providers.dart';
 import '../../../organizer/data/models/organizer_event_statistics.dart';
+import '../widgets/organizer_statistics_chart_card.dart';
 
 class OrganizerEventStatisticsScreen extends ConsumerWidget {
   final int eventId;
@@ -80,6 +81,8 @@ class OrganizerEventStatisticsScreen extends ConsumerWidget {
           const SizedBox(height: 24),
 
           _buildTicketOverview(context, statistics, salesRate),
+          const SizedBox(height: 16),
+          OrganizerStatisticsChartCard(statistics: statistics),
 
           const SizedBox(height: 24),
 

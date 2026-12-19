@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +12,11 @@ import '../../data/models/event_category.dart';
 import '../../../tickets/data/models/ticket_type_request.dart';
 import '../../../tickets/presentation/providers/ticket_providers.dart';
 import '../../../tickets/presentation/widgets/organizer_ticket_type_card.dart';
+
+import 'package:image_picker/image_picker.dart';
+
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/api_exception.dart';
 
 class _TicketTypeInput {
   final nameController = TextEditingController();
@@ -64,6 +71,11 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
 
   bool _isSubmitting = false;
   bool _hasInitialized = false;
+  static const int _maxImageSizeBytes = 5 * 1024 * 1024; // 5MB
+
+  final _imagePicker = ImagePicker();
+  bool _isUploadingImage = false;
+  Uint8List? _selectedImageBytes;
 
   bool _hasDuplicateTicketNames() {
     final names = _ticketInputs
@@ -124,6 +136,64 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     _endTime = event.endTime.toLocal();
 
     _hasInitialized = true;
+  }
+
+  Future<void> _pickAndUploadImage() async {
+    if (_isUploadingImage || _isSubmitting) return;
+
+    try {
+      final pickedFile = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (pickedFile == null) return;
+
+      final bytes = await pickedFile.readAsBytes();
+      if (!mounted) return;
+
+      if (bytes.length > _maxImageSizeBytes) {
+        _showMessage('Ảnh vượt quá giới hạn 5MB. Vui lòng chọn ảnh nhỏ hơn.');
+        return;
+      }
+
+      setState(() {
+        _isUploadingImage = true;
+      });
+
+      final fileName = pickedFile.name.trim().isNotEmpty
+          ? pickedFile.name
+          : 'event_cover.jpg';
+      final uploadedUrl = await ref
+          .read(eventRepositoryProvider)
+          .uploadEventImage(bytes: bytes, fileName: fileName);
+
+      if (!mounted) return;
+      setState(() {
+        _selectedImageBytes = bytes;
+        _imageUrlController.text = uploadedUrl;
+      });
+      _showMessage('Tải ảnh bìa thành công.');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _showMessage(error.message);
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Không thể tải ảnh lên: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploadingImage = false;
+        });
+      }
+    }
+  }
+
+  void _removeImage() {
+    setState(() {
+      _selectedImageBytes = null;
+      _imageUrlController.clear();
+    });
   }
 
   Future<void> _selectDateTime({required bool isStart}) async {
@@ -359,6 +429,114 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     );
   }
 
+  Widget _buildImagePickerSection() {
+    final theme = Theme.of(context);
+    final resolvedUrl = AppConfig.resolveImageUrl(_imageUrlController.text);
+    final hasImage = _selectedImageBytes != null || resolvedUrl != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Ảnh bìa sự kiện',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            height: 180,
+            color: theme.colorScheme.surfaceContainerHighest,
+            alignment: Alignment.center,
+            child: _selectedImageBytes != null
+                ? Image.memory(
+                    _selectedImageBytes!,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
+                  )
+                : resolvedUrl != null
+                ? Image.network(
+                    resolvedUrl,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.image_not_supported_outlined, size: 40),
+                          SizedBox(height: 8),
+                          Text('Không thể tải ảnh xem trước'),
+                        ],
+                      );
+                    },
+                  )
+                : const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_photo_alternate_outlined, size: 44),
+                      SizedBox(height: 8),
+                      Text('Chưa có ảnh bìa sự kiện'),
+                    ],
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: (_isUploadingImage || _isSubmitting)
+                    ? null
+                    : _pickAndUploadImage,
+                icon: _isUploadingImage
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.upload_outlined),
+                label: Text(
+                  _isUploadingImage ? 'Đang tải ảnh...' : 'Chọn & tải ảnh bìa',
+                ),
+              ),
+            ),
+            if (hasImage) ...[
+              const SizedBox(width: 8),
+              TextButton.icon(
+                onPressed: (_isUploadingImage || _isSubmitting)
+                    ? null
+                    : _removeImage,
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                label: const Text(
+                  'Xóa ảnh',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _imageUrlController,
+          enabled: !_isUploadingImage && !_isSubmitting,
+          keyboardType: TextInputType.url,
+          onChanged: (_) {
+            setState(() {
+              _selectedImageBytes = null;
+            });
+          },
+          decoration: const InputDecoration(
+            labelText: 'URL hình ảnh (tự điền khi tải lên hoặc dán link)',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.image_outlined),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildForm(List<EventCategory> categories) {
     return Form(
       key: _formKey,
@@ -443,15 +621,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
           ),
           const SizedBox(height: 16),
 
-          TextFormField(
-            controller: _imageUrlController,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'URL hình ảnh',
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.image_outlined),
-            ),
-          ),
+          _buildImagePickerSection(),
           const SizedBox(height: 24),
 
           if (widget.isEditing) ...[
@@ -463,7 +633,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
           SizedBox(
             height: 50,
             child: FilledButton.icon(
-              onPressed: _isSubmitting ? null : _submit,
+              onPressed: (_isSubmitting || _isUploadingImage) ? null : _submit,
               icon: _isSubmitting
                   ? const SizedBox(
                       width: 18,

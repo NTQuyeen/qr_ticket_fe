@@ -45,6 +45,8 @@ class ApiEndpoints {
       '/api/organizer/events/$eventId/attendees';
 
   static const String organizerCheckIns = '/api/organizer/check-ins';
+  static const String organizerEventImageUpload =
+      '/api/organizer/uploads/event-image';
 
   // Participant
   static const String bookings = '/api/bookings';
@@ -52,7 +54,7 @@ class ApiEndpoints {
 
   static String cancelBooking(int bookingId) =>
       '/api/bookings/$bookingId/cancel';
-      
+
   static const String favorites = '/api/favorites';
   static String favoriteEvent(int eventId) => '/api/favorites/$eventId';
 
@@ -62,4 +64,10 @@ class ApiEndpoints {
   static const String adminParticipants = '/api/admin/participants';
   static const String adminDashboard = '/api/admin/dashboard';
   static const String adminEvents = '/api/admin/events';
+  static String cancelAdminEvent(int eventId) =>
+      '/api/admin/events/$eventId/cancel';
+
+  // Profile
+  static const String profile = '/api/profile';
+  static const String changePassword = '/api/profile/password';
 }

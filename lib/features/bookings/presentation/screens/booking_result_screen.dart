@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../data/models/booking_response.dart';
 import '../providers/booking_providers.dart';
+import '../../../tickets/presentation/providers/ticket_providers.dart';
 
 class BookingResultScreen extends ConsumerStatefulWidget {
   final BookingResponse booking;
@@ -98,6 +99,7 @@ class _BookingResultScreenState extends ConsumerState<BookingResultScreen> {
       });
 
       ref.invalidate(myBookingsProvider);
+      ref.invalidate(myTicketsProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

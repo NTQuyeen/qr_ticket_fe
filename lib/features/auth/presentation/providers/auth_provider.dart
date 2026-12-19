@@ -67,6 +67,14 @@ class AuthNotifier extends AsyncNotifier<AuthResponse?> {
     });
   }
 
+  Future<void> updateCurrentUserName(String newName) async {
+    final current = state.value;
+    if (current == null) return;
+    await _repository.updateStoredName(newName);
+    if (!ref.mounted) return;
+    state = AsyncData(current.copyWith(name: newName));
+  }
+
   void clearError() {
     if (state.hasError) {
       state = const AsyncData(null);

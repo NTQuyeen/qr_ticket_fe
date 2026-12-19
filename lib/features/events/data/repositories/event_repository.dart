@@ -2,6 +2,7 @@ import '../datasources/event_remote_data_source.dart';
 import '../models/event.dart';
 import '../models/event_category.dart';
 import '../models/event_request.dart';
+import 'dart:typed_data';
 
 class EventRepository {
   final EventRemoteDataSource _remoteDataSource;
@@ -9,10 +10,19 @@ class EventRepository {
   EventRepository(this._remoteDataSource);
 
   // Public events
-  Future<List<Event>> getEvents({String? keyword, int? categoryId}) {
+  Future<List<Event>> getEvents({
+    String? keyword,
+    int? categoryId,
+    String? timeFilter,
+    String? priceType,
+    String? sortBy,
+  }) {
     return _remoteDataSource.getEvents(
       keyword: keyword,
       categoryId: categoryId,
+      timeFilter: timeFilter,
+      priceType: priceType,
+      sortBy: sortBy,
     );
   }
 
@@ -56,5 +66,12 @@ class EventRepository {
 
   Future<Event> cancelEvent(int eventId) {
     return _remoteDataSource.cancelEvent(eventId);
+  }
+
+  Future<String> uploadEventImage({
+    required Uint8List bytes,
+    required String fileName,
+  }) {
+    return _remoteDataSource.uploadEventImage(bytes: bytes, fileName: fileName);
   }
 }

@@ -23,9 +23,23 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
 
   String _keyword = '';
   int? _selectedCategoryId;
+  String _selectedTimeFilter = 'ALL';
+  String _selectedPriceType = 'ALL';
+  String _selectedSortBy = 'START_TIME_ASC';
 
-  EventFilter get _currentFilter =>
-      EventFilter(keyword: _keyword, categoryId: _selectedCategoryId);
+  EventFilter get _currentFilter => EventFilter(
+    keyword: _keyword,
+    categoryId: _selectedCategoryId,
+    timeFilter: _selectedTimeFilter,
+    priceType: _selectedPriceType,
+    sortBy: _selectedSortBy,
+  );
+  bool get _hasActiveFilter =>
+      _keyword.isNotEmpty ||
+      _selectedCategoryId != null ||
+      _selectedTimeFilter != 'ALL' ||
+      _selectedPriceType != 'ALL' ||
+      _selectedSortBy != 'START_TIME_ASC';
 
   @override
   void dispose() {
@@ -61,6 +75,9 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     setState(() {
       _keyword = '';
       _selectedCategoryId = null;
+      _selectedTimeFilter = 'ALL';
+      _selectedPriceType = 'ALL';
+      _selectedSortBy = 'START_TIME_ASC';
     });
   }
 
@@ -146,6 +163,128 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     }
   }
 
+  String _timeFilterLabel(String value) {
+    switch (value) {
+      case 'TODAY':
+        return 'Hôm nay';
+      case 'THIS_WEEK':
+        return 'Tuần này';
+      case 'UPCOMING':
+        return 'Sắp diễn ra';
+      default:
+        return 'Thời gian';
+    }
+  }
+
+  String _priceTypeLabel(String value) {
+    switch (value) {
+      case 'FREE':
+        return 'Miễn phí';
+      case 'PAID':
+        return 'Trả phí';
+      default:
+        return 'Giá vé';
+    }
+  }
+
+  String _sortByLabel(String value) {
+    switch (value) {
+      case 'NEWEST':
+        return 'Mới nhất';
+      case 'START_TIME_DESC':
+        return 'Diễn ra muộn nhất';
+      default:
+        return 'Sắp diễn ra';
+    }
+  }
+
+  Widget _buildAdvancedFilterBar(BuildContext context) {
+    final activeBg = Theme.of(context).colorScheme.secondaryContainer;
+
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          // Lọc theo thời gian
+          PopupMenuButton<String>(
+            initialValue: _selectedTimeFilter,
+            onSelected: (value) {
+              setState(() => _selectedTimeFilter = value);
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'ALL', child: Text('Tất cả thời gian')),
+              PopupMenuItem(value: 'TODAY', child: Text('Hôm nay')),
+              PopupMenuItem(value: 'THIS_WEEK', child: Text('Tuần này')),
+              PopupMenuItem(value: 'UPCOMING', child: Text('Sắp diễn ra')),
+            ],
+            child: Chip(
+              avatar: const Icon(Icons.schedule, size: 18),
+              label: Text(_timeFilterLabel(_selectedTimeFilter)),
+              backgroundColor: _selectedTimeFilter != 'ALL' ? activeBg : null,
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Lọc theo loại giá
+          PopupMenuButton<String>(
+            initialValue: _selectedPriceType,
+            onSelected: (value) {
+              setState(() => _selectedPriceType = value);
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'ALL', child: Text('Tất cả mức giá')),
+              PopupMenuItem(value: 'FREE', child: Text('Miễn phí')),
+              PopupMenuItem(value: 'PAID', child: Text('Trả phí')),
+            ],
+            child: Chip(
+              avatar: const Icon(Icons.sell_outlined, size: 18),
+              label: Text(_priceTypeLabel(_selectedPriceType)),
+              backgroundColor: _selectedPriceType != 'ALL' ? activeBg : null,
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Sắp xếp
+          PopupMenuButton<String>(
+            initialValue: _selectedSortBy,
+            onSelected: (value) {
+              setState(() => _selectedSortBy = value);
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'START_TIME_ASC',
+                child: Text('Sắp diễn ra nhất'),
+              ),
+              PopupMenuItem(value: 'NEWEST', child: Text('Mới nhất')),
+              PopupMenuItem(
+                value: 'START_TIME_DESC',
+                child: Text('Diễn ra muộn nhất'),
+              ),
+            ],
+            child: Chip(
+              avatar: const Icon(Icons.sort, size: 18),
+              label: Text(_sortByLabel(_selectedSortBy)),
+              backgroundColor: _selectedSortBy != 'START_TIME_ASC'
+                  ? activeBg
+                  : null,
+            ),
+          ),
+
+          if (_hasActiveFilter) ...[
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: _clearAllFilters,
+              icon: const Icon(Icons.restart_alt, size: 18),
+              label: const Text('Đặt lại'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filter = _currentFilter;
@@ -154,7 +293,10 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     final authState = ref.watch(authProvider);
     final isLoggedIn = authState.value != null;
     final isParticipant = authState.value?.role.toUpperCase() == 'PARTICIPANT';
-    final favoriteIds = ref.watch(favoriteEventIdsProvider);
+    final favoriteEvents = isParticipant
+        ? (ref.watch(favoriteEventsProvider).value ?? const <Event>[])
+        : const <Event>[];
+    final favoriteIds = favoriteEvents.map((e) => e.id).toSet();
 
     return Scaffold(
       appBar: AppBar(
@@ -169,29 +311,19 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
             },
             icon: const Icon(Icons.refresh),
           ),
-          if (isParticipant) ...[
-            IconButton(
-              tooltip: 'Sự kiện yêu thích',
-              icon: const Icon(Icons.favorite_outline),
-              onPressed: () {
-                context.push('/favorites');
-              },
-            ),
-            IconButton(
-              tooltip: 'Vé của tôi',
-              icon: const Icon(Icons.confirmation_number_outlined),
-              onPressed: () {
-                context.push('/my-bookings');
-              },
-            ),
-          ],
-          if (isLoggedIn)
+          if (isLoggedIn) ...[
+            if (!isParticipant)
+              IconButton(
+                tooltip: 'Hồ sơ cá nhân',
+                icon: const Icon(Icons.person_outline),
+                onPressed: () => context.push('/profile'),
+              ),
             IconButton(
               tooltip: 'Đăng xuất',
               icon: const Icon(Icons.logout),
               onPressed: () => _handleLogout(context),
-            )
-          else
+            ),
+          ] else
             // Nút đăng nhập (hiển thị nếu đang ở chế độ khách vãng lai)
             IconButton(
               tooltip: 'Đăng nhập',
@@ -263,7 +395,8 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
               );
             },
           ),
-
+          const SizedBox(height: 4),
+          _buildAdvancedFilterBar(context),
           const SizedBox(height: 4),
 
           // Danh sách sự kiện
@@ -303,8 +436,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
               ),
               data: (events) {
                 if (events.isEmpty) {
-                  final hasFilter =
-                      _keyword.isNotEmpty || _selectedCategoryId != null;
+                  final hasFilter = _hasActiveFilter;
                   return RefreshIndicator(
                     onRefresh: _refresh,
                     child: ListView(

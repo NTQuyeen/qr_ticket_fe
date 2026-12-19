@@ -37,6 +37,8 @@ class TokenStorage {
   Future<String?> getName() => _storage.read(key: _nameKey);
   Future<String?> getEmail() => _storage.read(key: _emailKey);
   Future<String?> getRole() => _storage.read(key: _roleKey);
+  Future<void> updateName(String name) =>
+      _storage.write(key: _nameKey, value: name);
 
   Future<void> clearSession() async {
     await _storage.deleteAll();

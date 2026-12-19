@@ -8,6 +8,15 @@ class TicketQrScreen extends StatelessWidget {
 
   const TicketQrScreen({super.key, required this.ticket});
 
+  String _formatDateTime(DateTime dateTime) {
+    final local = dateTime.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$hour:$minute - $day/$month/${local.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isCancelled = ticket.status == 'CANCELLED';
@@ -24,10 +33,36 @@ class TicketQrScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'VÉ SỰ KIỆN',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  Text(
+                    ticket.eventTitle ?? 'VÉ SỰ KIỆN',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
+                  if (ticket.ticketTypeName != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Loại vé: ${ticket.ticketTypeName}',
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                  if (ticket.eventStartTime != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      _formatDateTime(ticket.eventStartTime!),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                  if (ticket.eventLocation != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      ticket.eventLocation!,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   if (isCancelled)
                     const Icon(Icons.cancel, color: Colors.red, size: 100)

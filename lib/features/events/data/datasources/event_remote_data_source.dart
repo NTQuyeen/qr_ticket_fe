@@ -4,6 +4,8 @@ import '../../../../core/network/api_endpoints.dart';
 import '../models/event.dart';
 import '../models/event_category.dart';
 import '../models/event_request.dart';
+import 'dart:typed_data';
+import '../../../../core/network/api_exception.dart';
 
 class EventRemoteDataSource {
   final Dio _dio;
@@ -14,7 +16,13 @@ class EventRemoteDataSource {
   // Public events
   // -------------------------
 
-  Future<List<Event>> getEvents({String? keyword, int? categoryId}) async {
+  Future<List<Event>> getEvents({
+    String? keyword,
+    int? categoryId,
+    String? timeFilter,
+    String? priceType,
+    String? sortBy,
+  }) async {
     final queryParameters = <String, dynamic>{};
 
     final trimmedKeyword = keyword?.trim();
@@ -23,6 +31,15 @@ class EventRemoteDataSource {
     }
     if (categoryId != null) {
       queryParameters['categoryId'] = categoryId;
+    }
+    if (timeFilter != null && timeFilter != 'ALL') {
+      queryParameters['timeFilter'] = timeFilter;
+    }
+    if (priceType != null && priceType != 'ALL') {
+      queryParameters['priceType'] = priceType;
+    }
+    if (sortBy != null && sortBy.isNotEmpty) {
+      queryParameters['sortBy'] = sortBy;
     }
     final response = await _dio.get<dynamic>(
       ApiEndpoints.events,
@@ -121,6 +138,31 @@ class EventRemoteDataSource {
     );
 
     return _parseEvent(response.data);
+  }
+
+  Future<String> uploadEventImage({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+
+      final response = await _dio.post<dynamic>(
+        ApiEndpoints.organizerEventImageUpload,
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+
+      final data = response.data;
+      if (data is! Map || data['imageUrl'] is! String) {
+        throw const FormatException('API tải ảnh trả về sai định dạng.');
+      }
+      return data['imageUrl'] as String;
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
   }
 
   // -------------------------

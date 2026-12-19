@@ -59,6 +59,12 @@ class OrganizerDashboardScreen extends ConsumerWidget {
           ),
           SizedBox(width: 4),
           IconButton(
+            tooltip: 'Hồ sơ cá nhân',
+            onPressed: () => context.push('/profile'),
+            icon: const Icon(Icons.person_outline),
+          ),
+          SizedBox(width: 4),
+          IconButton(
             tooltip: 'Đăng Xuất',
             onPressed: () => _logout(context, ref),
             icon: const Icon(Icons.logout),

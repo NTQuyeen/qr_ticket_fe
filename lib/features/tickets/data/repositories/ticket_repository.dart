@@ -4,6 +4,9 @@ import '../../../../core/network/api_endpoints.dart';
 import '../models/ticket_type.dart';
 import '../models/ticket_type_request.dart';
 
+import '../../../../core/network/api_exception.dart';
+import '../../../bookings/data/models/booking_response.dart';
+
 class TicketRepository {
   final Dio _dio;
 
@@ -82,7 +85,29 @@ class TicketRepository {
   // Xóa 1 loại vé của sự kiện
   Future<void> deleteTicketType(int eventId, int ticketTypeId) async {
     await _dio.delete<dynamic>(
-      ApiEndpoints.organizerTicketTypeDetail(eventId, ticketTypeId)
+      ApiEndpoints.organizerTicketTypeDetail(eventId, ticketTypeId),
     );
+  }
+
+  // Lấy danh sách vé QR của Participant hiện tại.
+  Future<List<TicketResponse>> getMyTickets() async {
+    try {
+      final response = await _dio.get<dynamic>(ApiEndpoints.tickets);
+      final data = response.data;
+
+      if (data is! List) {
+        throw const FormatException(
+          'API danh sách vé phải trả về một danh sách JSON.',
+        );
+      }
+      return data.map((item) {
+        if (item is! Map) {
+          throw const FormatException('Dữ liệu một vé không hợp lệ.');
+        }
+        return TicketResponse.fromJson(Map<String, dynamic>.from(item));
+      }).toList();
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
   }
 }

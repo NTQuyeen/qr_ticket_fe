@@ -12,6 +12,15 @@ class AuthResponse {
   final String name;
   final String email;
   final String role;
+  AuthResponse copyWith({String? name}) {
+    return AuthResponse(
+      token: token,
+      userId: userId,
+      name: name ?? this.name,
+      email: email,
+      role: role,
+    );
+  }
 
   factory AuthResponse.fromJson(Map<String, dynamic> json) {
     final rawUserId = json['userId'];
