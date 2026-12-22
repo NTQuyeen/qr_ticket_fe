@@ -168,7 +168,7 @@ class AdminDashboardScreen extends ConsumerWidget {
           _statCard(
             title: 'Tổng giá trị booking xác nhận',
             value: _formatMoney(dashboard.confirmedBookingValue),
-            subtitle: 'Không phải doanh thu đã thu thực tế',
+            subtitle: 'Doanh thu từ các đơn đã thanh toán',
             icon: Icons.payments,
             color: Colors.brown,
             isMoney: true,

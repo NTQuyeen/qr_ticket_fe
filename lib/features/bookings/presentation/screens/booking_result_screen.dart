@@ -40,7 +40,7 @@ class _BookingResultScreenState extends ConsumerState<BookingResultScreen> {
       case 'CANCELLED':
         return 'Đã hủy';
       case 'PENDING':
-        return 'Đang chờ';
+        return 'Chờ thanh toán';
       default:
         return status;
     }
@@ -134,6 +134,7 @@ class _BookingResultScreenState extends ConsumerState<BookingResultScreen> {
     final booking = widget.booking;
     final isCancelled = _isCancelled;
     final status = isCancelled ? 'CANCELLED' : booking.status;
+    final isPending = status.toUpperCase() == 'PENDING';
     final tickets = booking.items.expand((item) => item.tickets).toList();
 
     return Scaffold(
@@ -142,13 +143,25 @@ class _BookingResultScreenState extends ConsumerState<BookingResultScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           Icon(
-            isCancelled ? Icons.cancel : Icons.check_circle,
-            color: isCancelled ? Colors.red : Colors.green,
+            isCancelled
+                ? Icons.cancel
+                : isPending
+                ? Icons.hourglass_top
+                : Icons.check_circle,
+            color: isCancelled
+                ? Colors.red
+                : isPending
+                ? Colors.orange
+                : Colors.green,
             size: 76,
           ),
           const SizedBox(height: 16),
           Text(
-            isCancelled ? 'Booking đã bị hủy' : 'Thông tin đặt vé',
+            isCancelled
+                ? 'Booking đã bị hủy'
+                : isPending
+                ? 'Đơn vé đang chờ thanh toán'
+                : 'Thông tin đặt vé',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
@@ -189,6 +202,15 @@ class _BookingResultScreenState extends ConsumerState<BookingResultScreen> {
                       fontSize: 18,
                     ),
                   ),
+                  if (booking.latestPayment != null) ...[
+                    const Divider(height: 24),
+                    Text('Phương thức: ${booking.latestPayment!.method}'),
+                    if (booking.latestPayment!.gatewayTransactionNo != null &&
+                        booking.latestPayment!.gatewayTransactionNo!.isNotEmpty)
+                      Text(
+                        'Mã GD VNPay: ${booking.latestPayment!.gatewayTransactionNo}',
+                      ),
+                  ],
                   const Divider(height: 24),
                   const Text(
                     'Danh sách loại vé',
@@ -265,6 +287,19 @@ class _BookingResultScreenState extends ConsumerState<BookingResultScreen> {
             }),
 
           const SizedBox(height: 20),
+          if (isPending && !booking.isExpired) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  context.push('/payment', extra: booking);
+                },
+                icon: const Icon(Icons.payment),
+                label: const Text('Tiếp tục thanh toán VNPay'),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // Chỉ cho phép hủy Booking còn hiệu lực.
           if (status.toUpperCase() == 'CONFIRMED')

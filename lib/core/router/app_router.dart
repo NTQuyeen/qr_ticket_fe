@@ -7,7 +7,6 @@ import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/events/presentation/screens/event_detail_screen.dart';
 
-
 import '../../features/bookings/data/models/booking_response.dart';
 import '../../features/bookings/presentation/screens/booking_result_screen.dart';
 import '../../features/tickets/presentation/screens/ticket_qr_screen.dart';
@@ -32,6 +31,8 @@ import '../../features/favorites/presentation/screens/favorite_events_screen.dar
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/events/presentation/screens/participant_home_screen.dart';
 import '../../features/tickets/presentation/screens/my_tickets_screen.dart';
+
+import '../../features/payments/presentation/screens/payment_screen.dart';
 
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
@@ -64,6 +65,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           (location == '/my-bookings' ||
               location == '/my-tickets' ||
               location == '/booking-result' ||
+              location == '/payment' ||
               location == '/ticket-qr' ||
               location == '/favorites') &&
           !isParticipant) {
@@ -91,6 +93,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           isOrganizer &&
           (location == '/my-bookings' ||
               location == '/booking-result' ||
+              location == '/payment' ||
               location == '/ticket-qr' ||
               location == '/favorites')) {
         return '/organizer';
@@ -132,6 +135,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             return const _InvalidEventRouteScreen();
           }
           return BookingResultScreen(booking: booking);
+        },
+      ),
+      GoRoute(
+        path: '/payment',
+        builder: (context, state) {
+          final booking = state.extra;
+          if (booking is! BookingResponse) {
+            return const _InvalidEventRouteScreen();
+          }
+          return PaymentScreen(booking: booking);
         },
       ),
       GoRoute(

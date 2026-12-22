@@ -1,3 +1,5 @@
+import '../../../payments/data/models/payment_response.dart';
+
 class BookingResponse {
   final int id;
   final String bookingCode;
@@ -5,7 +7,9 @@ class BookingResponse {
   final double totalAmount;
   final String status;
   final DateTime? bookedAt;
+  final DateTime? expiresAt;
   final DateTime? updatedAt;
+  final PaymentResponse? latestPayment;
   final List<BookingItemResponse> items;
 
   const BookingResponse({
@@ -15,9 +19,15 @@ class BookingResponse {
     required this.totalAmount,
     required this.status,
     this.bookedAt,
+    this.expiresAt,
     this.updatedAt,
+    this.latestPayment,
     required this.items,
   });
+
+  bool get isPending => status.toUpperCase() == 'PENDING';
+
+  bool get isExpired => expiresAt != null && DateTime.now().isAfter(expiresAt!);
 
   factory BookingResponse.fromJson(Map<String, dynamic> json) {
     return BookingResponse(
@@ -29,9 +39,17 @@ class BookingResponse {
       bookedAt: json['bookedAt'] == null
           ? null
           : DateTime.tryParse(json['bookedAt'].toString()),
+      expiresAt: json['expiresAt'] == null
+          ? null
+          : DateTime.tryParse(json['expiresAt'].toString()),
       updatedAt: json['updatedAt'] == null
           ? null
           : DateTime.tryParse(json['updatedAt'].toString()),
+      latestPayment: json['latestPayment'] is Map
+          ? PaymentResponse.fromJson(
+              Map<String, dynamic>.from(json['latestPayment'] as Map),
+            )
+          : null,
       items: (json['items'] as List<dynamic>? ?? [])
           .map(
             (item) =>

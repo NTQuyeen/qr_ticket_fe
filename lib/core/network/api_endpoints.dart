@@ -57,7 +57,14 @@ class ApiEndpoints {
 
   static const String favorites = '/api/favorites';
   static String favoriteEvent(int eventId) => '/api/favorites/$eventId';
-
+  // Payments (VNPay)
+  static String createVnpayUrl(int bookingId) =>
+      '/api/payments/bookings/$bookingId/vnpay-url';
+  static const String verifyVnpayReturn = '/api/payments/vnpay/verify-return';
+  static String cancelPendingPayment(int bookingId) =>
+      '/api/payments/bookings/$bookingId/cancel';
+  static String bookingPayments(int bookingId) =>
+      '/api/payments/bookings/$bookingId';
   // Admin
   static const String adminCategories = '/api/admin/categories';
   static const String adminOrganizers = '/api/admin/organizers';

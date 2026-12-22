@@ -84,7 +84,11 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       setState(() {
         _selectedQuantities = {};
       });
-      context.push('/booking-result', extra: booking);
+      if (booking.isPending) {
+        context.push('/payment', extra: booking);
+      } else {
+        context.push('/booking-result', extra: booking);
+      }
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(

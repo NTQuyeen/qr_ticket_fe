@@ -48,14 +48,18 @@ class MyBookingsScreen extends ConsumerWidget {
       case 'CANCELLED':
         return 'Đã hủy';
       case 'PENDING':
-        return 'Đang chờ';
+        return 'Chờ thanh toán';
       default:
         return status;
     }
   }
 
   void _openBooking(BuildContext context, BookingResponse booking) {
-    context.push('/booking-result', extra: booking);
+    if (booking.isPending && !booking.isExpired) {
+      context.push('/payment', extra: booking);
+    } else {
+      context.push('/booking-result', extra: booking);
+    }
   }
 
   @override
@@ -258,18 +262,28 @@ class _BookingCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   Text(
-                    'Xem chi tiết',
+                    booking.isPending && !booking.isExpired
+                        ? 'Tiếp tục thanh toán'
+                        : 'Xem chi tiết',
                     style: TextStyle(
-                      color: Colors.blue,
+                      color: booking.isPending && !booking.isExpired
+                          ? Colors.orange
+                          : Colors.blue,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(width: 4),
-                  Icon(Icons.arrow_forward_ios, size: 14, color: Colors.blue),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_ios,
+                    size: 14,
+                    color: booking.isPending && !booking.isExpired
+                        ? Colors.orange
+                        : Colors.blue,
+                  ),
                 ],
               ),
             ],
