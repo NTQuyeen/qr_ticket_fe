@@ -10,17 +10,21 @@ final ticketRepositoryProvider = Provider<TicketRepository>((ref) {
   return TicketRepository(ref.watch(dioProvider));
 });
 
-final eventTicketTypesProvider = FutureProvider.family<List<TicketType>, int>((
-  ref,
-  eventId,
-) {
-  final repository = ref.watch(ticketRepositoryProvider);
+final eventTicketTypesProvider = FutureProvider.autoDispose
+    .family<List<TicketType>, int>((ref, eventId) {
+      final repository = ref.watch(ticketRepositoryProvider);
 
-  return repository.getTicketTypes(eventId);
-});
+      return repository.getTicketTypes(eventId);
+    });
 
-final organizerEventTicketTypesProvider =
-    FutureProvider.family<List<TicketType>, int>((ref, eventId) {
+final organizerEventTicketTypesProvider = FutureProvider.autoDispose
+    .family<List<TicketType>, int>((ref, eventId) async {
+      final userId = ref.watch(
+        authProvider.select((auth) => auth.value?.userId),
+      );
+      if (userId == null) {
+        return const [];
+      }
       final repository = ref.watch(ticketRepositoryProvider);
       return repository.getOrganizerTicketTypes(eventId);
     });

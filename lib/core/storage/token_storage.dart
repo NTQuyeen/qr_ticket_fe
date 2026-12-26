@@ -11,6 +11,9 @@ class TokenStorage {
   static const _emailKey = 'auth_email';
   static const _roleKey = 'auth_role';
 
+  String? _cachedToken;
+  bool _hasLoadedToken = false;
+
   Future<void> saveSession({
     required String token,
     required int userId,
@@ -18,6 +21,8 @@ class TokenStorage {
     required String email,
     required String role,
   }) async {
+    _cachedToken = token;
+    _hasLoadedToken = true;
     await Future.wait([
       _storage.write(key: _tokenKey, value: token),
       _storage.write(key: _userIdKey, value: userId.toString()),
@@ -27,7 +32,15 @@ class TokenStorage {
     ]);
   }
 
-  Future<String?> getToken() => _storage.read(key: _tokenKey);
+  Future<String?> getToken() async {
+    if (_hasLoadedToken) {
+      return _cachedToken;
+    }
+    final token = await _storage.read(key: _tokenKey);
+    _cachedToken = token;
+    _hasLoadedToken = true;
+    return token;
+  }
 
   Future<int?> getUserId() async {
     final value = await _storage.read(key: _userIdKey);
@@ -41,6 +54,14 @@ class TokenStorage {
       _storage.write(key: _nameKey, value: name);
 
   Future<void> clearSession() async {
-    await _storage.deleteAll();
+    _cachedToken = null;
+    _hasLoadedToken = true;
+    await Future.wait([
+      _storage.delete(key: _tokenKey),
+      _storage.delete(key: _userIdKey),
+      _storage.delete(key: _nameKey),
+      _storage.delete(key: _emailKey),
+      _storage.delete(key: _roleKey),
+    ]);
   }
 }

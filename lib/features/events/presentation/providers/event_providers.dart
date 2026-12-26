@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/network_providers.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/datasources/event_remote_data_source.dart';
 import '../../data/models/event.dart';
 import '../../data/models/event_category.dart';
@@ -59,50 +61,59 @@ class EventFilter {
       Object.hash(keyword, categoryId, timeFilter, priceType, sortBy);
 }
 
-final filteredEventsProvider = FutureProvider.family<List<Event>, EventFilter>((
+final filteredEventsProvider = FutureProvider.autoDispose
+    .family<List<Event>, EventFilter>((ref, filter) {
+      final repository = ref.watch(eventRepositoryProvider);
+      return repository.getEvents(
+        keyword: filter.keyword,
+        categoryId: filter.categoryId,
+        timeFilter: filter.timeFilter,
+        priceType: filter.priceType,
+        sortBy: filter.sortBy,
+      );
+    });
+final eventDetailProvider = FutureProvider.autoDispose.family<Event, int>((
   ref,
-  filter,
+  eventId,
 ) {
-  final repository = ref.watch(eventRepositoryProvider);
-  return repository.getEvents(
-    keyword: filter.keyword,
-    categoryId: filter.categoryId,
-    timeFilter: filter.timeFilter,
-    priceType: filter.priceType,
-    sortBy: filter.sortBy,
-  );
-});
-final eventDetailProvider = FutureProvider.family<Event, int>((ref, eventId) {
   final repository = ref.watch(eventRepositoryProvider);
   return repository.getEventById(eventId);
 });
 
-final eventsByCategoryProvider = FutureProvider.family<List<Event>, int>((
-  ref,
-  categoryId,
-) {
-  final repository = ref.watch(eventRepositoryProvider);
-  return repository.getEventsByCategory(categoryId);
-});
+final eventsByCategoryProvider = FutureProvider.autoDispose
+    .family<List<Event>, int>((ref, categoryId) {
+      final repository = ref.watch(eventRepositoryProvider);
+      return repository.getEventsByCategory(categoryId);
+    });
 
 // Categories
 final eventCategoriesProvider = FutureProvider<List<EventCategory>>((ref) {
   return ref.watch(eventRepositoryProvider).getCategories();
 });
 
-// Organizer events
-final myOrganizerEventsProvider = FutureProvider<List<Event>>((ref) {
+// Organizer events (scoped to active userId to prevent cross-account cache leak)
+final myOrganizerEventsProvider = FutureProvider.autoDispose<List<Event>>((
+  ref,
+) async {
+  final userId = ref.watch(authProvider.select((auth) => auth.value?.userId));
+  if (userId == null) {
+    return const [];
+  }
   return ref.watch(eventRepositoryProvider).getMyEvents();
 });
 
-final organizerEventDetailProvider = FutureProvider.family<Event, int>((
-  ref,
-  eventId,
-) {
-  return ref.watch(eventRepositoryProvider).getMyEventById(eventId);
-});
+final organizerEventDetailProvider = FutureProvider.autoDispose
+    .family<Event, int>((ref, eventId) async {
+      final userId = ref.watch(
+        authProvider.select((auth) => auth.value?.userId),
+      );
+      if (userId == null) {
+        throw const ApiException('Bạn chưa đăng nhập.');
+      }
+      return ref.watch(eventRepositoryProvider).getMyEventById(eventId);
+    });
 
-//Event Statistics
+// Event Statistics
 final organizerEventStatisticsRepositoryProvider =
     Provider<OrganizerEventStatisticsRepository>((ref) {
       final dio = ref.watch(dioProvider);
@@ -110,8 +121,14 @@ final organizerEventStatisticsRepositoryProvider =
       return OrganizerEventStatisticsRepository(dio);
     });
 
-final organizerEventStatisticsProvider =
-    FutureProvider.family<OrganizerEventStatistics, int>((ref, eventId) {
+final organizerEventStatisticsProvider = FutureProvider.autoDispose
+    .family<OrganizerEventStatistics, int>((ref, eventId) async {
+      final userId = ref.watch(
+        authProvider.select((auth) => auth.value?.userId),
+      );
+      if (userId == null) {
+        throw const ApiException('Bạn chưa đăng nhập.');
+      }
       final repository = ref.watch(organizerEventStatisticsRepositoryProvider);
 
       return repository.getStatistics(eventId);
@@ -125,8 +142,14 @@ final organizerEventAttendeeRepositoryProvider =
       return OrganizerEventAttendeeRepository(dio);
     });
 
-final organizerEventAttendeesProvider =
-    FutureProvider.family<List<OrganizerEventAttendee>, int>((ref, eventId) {
+final organizerEventAttendeesProvider = FutureProvider.autoDispose
+    .family<List<OrganizerEventAttendee>, int>((ref, eventId) async {
+      final userId = ref.watch(
+        authProvider.select((auth) => auth.value?.userId),
+      );
+      if (userId == null) {
+        return const [];
+      }
       final repository = ref.watch(organizerEventAttendeeRepositoryProvider);
 
       return repository.getAttendees(eventId);
