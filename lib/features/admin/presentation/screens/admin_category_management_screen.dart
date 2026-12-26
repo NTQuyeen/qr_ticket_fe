@@ -140,106 +140,15 @@ class AdminCategoryManagementScreen extends ConsumerWidget {
     WidgetRef ref, {
     EventCategory? category,
   }) async {
-    final nameController = TextEditingController(text: category?.name ?? '');
-    final descriptionController = TextEditingController(
-      text: category?.description ?? '',
-    );
-
-    final isEditing = category != null;
-
-    await showDialog<void>(
+    final successMessage = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(isEditing ? 'Chỉnh sửa danh mục' : 'Thêm danh mục'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Tên danh mục',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: descriptionController,
-                  maxLength: 255,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Mô tả',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                final description = descriptionController.text.trim();
-                if (name.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Tên danh mục không được để trống.'),
-                    ),
-                  );
-                  return;
-                }
-                try {
-                  final repository = ref.read(adminCategoryRepositoryProvider);
-                  if (isEditing) {
-                    await repository.updateCategory(
-                      id: category.id,
-                      name: name,
-                      description: description.isEmpty ? null : description,
-                    );
-                  } else {
-                    await repository.createCategory(
-                      name: name,
-                      description: description.isEmpty ? null : description,
-                    );
-                  }
-                  ref.invalidate(adminCategoriesProvider);
-                  if (dialogContext.mounted) {
-                    Navigator.pop(dialogContext);
-                  }
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          isEditing
-                              ? 'Cập nhật danh mục thành công.'
-                              : 'Tạo danh mục thành công.',
-                        ),
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Thao tác thất bại: $e')),
-                    );
-                  }
-                }
-              },
-              child: Text(isEditing ? 'Cập nhật' : 'Tạo'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _CategoryFormDialog(category: category),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    nameController.dispose();
-    descriptionController.dispose();
+    if (successMessage != null && context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(successMessage)));
+    }
   }
 
   // Xác nhận trước khi xóa
@@ -321,5 +230,148 @@ class AdminCategoryManagementScreen extends ConsumerWidget {
         ).showSnackBar(SnackBar(content: Text('Đăng xuất thất bại: $e')));
       }
     }
+  }
+}
+
+class _CategoryFormDialog extends ConsumerStatefulWidget {
+  const _CategoryFormDialog({this.category});
+
+  final EventCategory? category;
+
+  @override
+  ConsumerState<_CategoryFormDialog> createState() =>
+      _CategoryFormDialogState();
+}
+
+class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _descriptionController;
+  bool _isSubmitting = false;
+  String? _submitError;
+
+  bool get _isEditing => widget.category != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.category?.name ?? '');
+    _descriptionController = TextEditingController(
+      text: widget.category?.description ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+
+    try {
+      final repository = ref.read(adminCategoryRepositoryProvider);
+      final name = _nameController.text.trim();
+      final description = _descriptionController.text.trim();
+      if (_isEditing) {
+        await repository.updateCategory(
+          id: widget.category!.id,
+          name: name,
+          description: description.isEmpty ? null : description,
+        );
+      } else {
+        await repository.createCategory(
+          name: name,
+          description: description.isEmpty ? null : description,
+        );
+      }
+      if (!mounted) return;
+      ref.invalidate(adminCategoriesProvider);
+      Navigator.pop(
+        context,
+        _isEditing ? 'Cập nhật danh mục thành công.' : 'Tạo danh mục thành công.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitError = 'Thao tác thất bại: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(_isEditing ? 'Chỉnh sửa danh mục' : 'Thêm danh mục'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                maxLength: 100,
+                decoration: const InputDecoration(
+                  labelText: 'Tên danh mục',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Tên danh mục không được để trống.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _descriptionController,
+                maxLength: 255,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Mô tả',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_submitError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _submitError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(_isEditing ? 'Cập nhật' : 'Tạo'),
+        ),
+      ],
+    );
   }
 }

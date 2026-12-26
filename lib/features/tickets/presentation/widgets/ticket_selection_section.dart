@@ -5,12 +5,16 @@ import '../../data/models/ticket_type.dart';
 class TicketSelectionSection extends StatefulWidget {
   final List<TicketType> ticketTypes;
 
+  // Cho phép màn hình cha đồng bộ (hoặc reset) số lượng vé đã chọn.
+  final Map<int, int>? selectedQuantities;
+
   // Trả danh sách vé đã chọn ra ngoài để bước 3 sử dụng.
   final ValueChanged<Map<int, int>>? onSelectionChanged;
 
   const TicketSelectionSection({
     super.key,
     required this.ticketTypes,
+    this.selectedQuantities,
     this.onSelectionChanged,
   });
 
@@ -22,6 +26,62 @@ class TicketSelectionSection extends StatefulWidget {
 
 class _TicketSelectionSectionState extends State<TicketSelectionSection> {
   final Map<int, int> _selectedQuantities = {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selectedQuantities != null) {
+      _selectedQuantities.addAll(widget.selectedQuantities!);
+    }
+    _clampSelectionToInventory();
+  }
+
+  @override
+  void didUpdateWidget(covariant TicketSelectionSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedQuantities != null &&
+        !_mapsEqual(_selectedQuantities, widget.selectedQuantities!)) {
+      _selectedQuantities
+        ..clear()
+        ..addAll(widget.selectedQuantities!);
+    }
+    if (_clampSelectionToInventory()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.onSelectionChanged?.call(
+          Map<int, int>.from(_selectedQuantities),
+        );
+      });
+    }
+  }
+
+  bool _mapsEqual(Map<int, int> a, Map<int, int> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  bool _clampSelectionToInventory() {
+    var changed = false;
+    final availableById = {
+      for (final t in widget.ticketTypes) t.id: t.availableQuantity,
+    };
+    final keys = _selectedQuantities.keys.toList();
+    for (final id in keys) {
+      final available = availableById[id] ?? 0;
+      final current = _selectedQuantities[id] ?? 0;
+      if (available <= 0) {
+        _selectedQuantities.remove(id);
+        changed = true;
+      } else if (current > available) {
+        _selectedQuantities[id] = available;
+        changed = true;
+      }
+    }
+    return changed;
+  }
 
   int _quantityOf(TicketType ticket) {
     return _selectedQuantities[ticket.id] ?? 0;

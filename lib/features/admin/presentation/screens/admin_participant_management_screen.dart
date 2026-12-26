@@ -243,88 +243,13 @@ class _AdminParticipantManagementScreenState
   }
 
   Future<void> _showEditDialog(AdminParticipant participant) async {
-    final nameController = TextEditingController(text: participant.name);
-    final emailController = TextEditingController(text: participant.email);
-
-    await showDialog<void>(
+    final successMessage = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Chỉnh sửa người tham gia'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Họ tên',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  maxLength: 255,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                final email = emailController.text.trim();
-
-                if (name.isEmpty || email.isEmpty) {
-                  _showMessage('Họ tên và email không được để trống.');
-                  return;
-                }
-
-                if (!email.contains('@') || !email.contains('.')) {
-                  _showMessage('Email không hợp lệ.');
-                  return;
-                }
-
-                try {
-                  await ref
-                      .read(adminParticipantRepositoryProvider)
-                      .updateParticipant(
-                        id: participant.id,
-                        name: name,
-                        email: email,
-                      );
-
-                  ref.invalidate(adminParticipantsProvider);
-
-                  if (dialogContext.mounted) {
-                    Navigator.pop(dialogContext);
-                  }
-
-                  _showMessage('Cập nhật người tham gia thành công.');
-                } catch (e) {
-                  _showMessage('Cập nhật thất bại: $e');
-                }
-              },
-              child: const Text('Lưu thay đổi'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _ParticipantEditDialog(participant: participant),
     );
-
-    nameController.dispose();
-    emailController.dispose();
+    if (successMessage != null) {
+      _showMessage(successMessage);
+    }
   }
 
   Future<void> _confirmDeactivate(AdminParticipant participant) async {
@@ -371,5 +296,145 @@ class _AdminParticipantManagementScreenState
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _ParticipantEditDialog extends ConsumerStatefulWidget {
+  const _ParticipantEditDialog({required this.participant});
+
+  final AdminParticipant participant;
+
+  @override
+  ConsumerState<_ParticipantEditDialog> createState() =>
+      _ParticipantEditDialogState();
+}
+
+class _ParticipantEditDialogState
+    extends ConsumerState<_ParticipantEditDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  bool _isSubmitting = false;
+  String? _submitError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.participant.name);
+    _emailController = TextEditingController(text: widget.participant.email);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+
+    try {
+      await ref
+          .read(adminParticipantRepositoryProvider)
+          .updateParticipant(
+            id: widget.participant.id,
+            name: _nameController.text.trim(),
+            email: _emailController.text.trim(),
+          );
+
+      if (!mounted) return;
+      ref.invalidate(adminParticipantsProvider);
+      Navigator.pop(context, 'Cập nhật người tham gia thành công.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitError = 'Cập nhật thất bại: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Chỉnh sửa người tham gia'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                maxLength: 100,
+                decoration: const InputDecoration(
+                  labelText: 'Họ tên',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Họ tên không được để trống.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                maxLength: 255,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) {
+                    return 'Email không được để trống.';
+                  }
+                  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
+                    return 'Email không hợp lệ.';
+                  }
+                  return null;
+                },
+              ),
+              if (_submitError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _submitError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Lưu thay đổi'),
+        ),
+      ],
+    );
   }
 }

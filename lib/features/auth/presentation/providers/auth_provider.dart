@@ -52,6 +52,8 @@ class AuthNotifier extends AsyncNotifier<AuthResponse?> {
     required String email,
     required String password,
   }) async {
+    state = const AsyncLoading();
+
     state = await AsyncValue.guard(() async {
       await _repository.register(name: name, email: email, password: password);
       return null;

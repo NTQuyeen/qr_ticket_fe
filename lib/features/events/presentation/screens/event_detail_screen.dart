@@ -436,6 +436,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                           children: [
                             TicketSelectionSection(
                               ticketTypes: ticketTypes,
+                              selectedQuantities: _selectedQuantities,
                               onSelectionChanged: (quantities) {
                                 _selectedQuantities = quantities;
                               },

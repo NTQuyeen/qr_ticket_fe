@@ -242,147 +242,13 @@ class _AdminOrganizerManagementScreenState
     BuildContext context, {
     AdminOrganizer? organizer,
   }) async {
-    final nameController = TextEditingController(text: organizer?.name ?? '');
-
-    final emailController = TextEditingController(text: organizer?.email ?? '');
-
-    final passwordController = TextEditingController();
-
-    final isEditing = organizer != null;
-
-    bool obscurePassword = true;
-
-    await showDialog<void>(
+    final successMessage = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            return AlertDialog(
-              title: Text(
-                isEditing ? 'Cập nhật Organizer' : 'Tạo tài khoản Organizer',
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      maxLength: 100,
-                      decoration: const InputDecoration(
-                        labelText: 'Tên',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      maxLength: 255,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    if (!isEditing) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: passwordController,
-                        obscureText: obscurePassword,
-                        decoration: InputDecoration(
-                          labelText: 'Mật khẩu',
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              obscurePassword
-                                  ? Icons.visibility
-                                  : Icons.visibility_off,
-                            ),
-                            onPressed: () {
-                              setDialogState(() {
-                                obscurePassword = !obscurePassword;
-                              });
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
-                  child: const Text('Hủy'),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    final name = nameController.text.trim();
-                    final email = emailController.text.trim();
-                    final password = passwordController.text;
-
-                    if (name.isEmpty || email.isEmpty) {
-                      _showMessage('Tên và email không được để trống.');
-                      return;
-                    }
-
-                    if (!isEditing && password.length < 6) {
-                      _showMessage('Mật khẩu phải có ít nhất 6 ký tự.');
-                      return;
-                    }
-
-                    if (!_isValidEmail(email)) {
-                      _showMessage('Email không hợp lệ.');
-                      return;
-                    }
-
-                    try {
-                      final repository = ref.read(
-                        adminOrganizerRepositoryProvider,
-                      );
-
-                      if (isEditing) {
-                        await repository.updateOrganizer(
-                          id: organizer.id,
-                          name: name,
-                          email: email,
-                        );
-                      } else {
-                        await repository.createOrganizer(
-                          name: name,
-                          email: email,
-                          password: password,
-                        );
-                      }
-
-                      ref.invalidate(adminOrganizersProvider);
-
-                      if (dialogContext.mounted) {
-                        Navigator.pop(dialogContext);
-                      }
-
-                      _showMessage(
-                        isEditing
-                            ? 'Cập nhật Organizer thành công.'
-                            : 'Tạo Organizer thành công.',
-                      );
-                    } catch (e) {
-                      _showMessage('Thao tác thất bại: $e');
-                    }
-                  },
-                  child: Text(isEditing ? 'Cập nhật' : 'Tạo tài khoản'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _OrganizerFormDialog(organizer: organizer),
     );
-
-    nameController.dispose();
-    emailController.dispose();
-    passwordController.dispose();
+    if (successMessage != null) {
+      _showMessage(successMessage);
+    }
   }
 
   // Hiển thị chi tiết Organizer
@@ -488,15 +354,208 @@ class _AdminOrganizerManagementScreenState
     }
   }
 
-  bool _isValidEmail(String email) {
-    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
-  }
-
   void _showMessage(String message) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _OrganizerFormDialog extends ConsumerStatefulWidget {
+  const _OrganizerFormDialog({this.organizer});
+
+  final AdminOrganizer? organizer;
+
+  @override
+  ConsumerState<_OrganizerFormDialog> createState() =>
+      _OrganizerFormDialogState();
+}
+
+class _OrganizerFormDialogState extends ConsumerState<_OrganizerFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _passwordController;
+
+  bool _obscurePassword = true;
+  bool _isSubmitting = false;
+  String? _submitError;
+
+  bool get _isEditing => widget.organizer != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.organizer?.name ?? '');
+    _emailController = TextEditingController(
+      text: widget.organizer?.email ?? '',
+    );
+    _passwordController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+
+    try {
+      final repository = ref.read(adminOrganizerRepositoryProvider);
+      final name = _nameController.text.trim();
+      final email = _emailController.text.trim();
+
+      if (_isEditing) {
+        await repository.updateOrganizer(
+          id: widget.organizer!.id,
+          name: name,
+          email: email,
+        );
+      } else {
+        await repository.createOrganizer(
+          name: name,
+          email: email,
+          password: _passwordController.text,
+        );
+      }
+
+      if (!mounted) return;
+      ref.invalidate(adminOrganizersProvider);
+      Navigator.pop(
+        context,
+        _isEditing
+            ? 'Cập nhật Organizer thành công.'
+            : 'Tạo Organizer thành công.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitError = 'Thao tác thất bại: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        _isEditing ? 'Cập nhật Organizer' : 'Tạo tài khoản Organizer',
+      ),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                maxLength: 100,
+                decoration: const InputDecoration(
+                  labelText: 'Tên',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Tên không được để trống.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                maxLength: 255,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) {
+                    return 'Email không được để trống.';
+                  }
+                  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
+                    return 'Email không hợp lệ.';
+                  }
+                  return null;
+                },
+              ),
+              if (!_isEditing) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: _obscurePassword,
+                  decoration: InputDecoration(
+                    labelText: 'Mật khẩu',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: _obscurePassword
+                          ? 'Hiện mật khẩu'
+                          : 'Ẩn mật khẩu',
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility
+                            : Icons.visibility_off,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _obscurePassword = !_obscurePassword;
+                        });
+                      },
+                    ),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.length < 6) {
+                      return 'Mật khẩu phải có ít nhất 6 ký tự.';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+              if (_submitError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _submitError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(_isEditing ? 'Cập nhật' : 'Tạo tài khoản'),
+        ),
+      ],
+    );
   }
 }

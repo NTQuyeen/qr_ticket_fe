@@ -19,192 +19,15 @@ class OrganizerTicketTypeCard extends ConsumerWidget {
   });
 
   Future<void> _editTicketType(BuildContext context, WidgetRef ref) async {
-    final formKey = GlobalKey<FormState>();
-
-    final nameController = TextEditingController(text: ticketType.name);
-
-    final descriptionController = TextEditingController(
-      text: ticketType.description ?? '',
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          _EditTicketTypeDialog(eventId: eventId, ticketType: ticketType),
     );
-    final priceController = TextEditingController(
-      text: ticketType.price.toStringAsFixed(0),
-    );
-    final quantityController = TextEditingController(
-      text: ticketType.quantity.toString(),
-    );
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          bool isSaving = false;
-
-          return StatefulBuilder(
-            builder: (context, setDialogState) {
-              return AlertDialog(
-                title: const Text('Sửa Loại Vé'),
-                content: SingleChildScrollView(
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextFormField(
-                          controller: nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Tên Loại Vé *',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Vui lòng nhập tên loại vé';
-                            }
-                            if (value.trim().length > 100) {
-                              return 'Tên không được quá 100 ký tự';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: descriptionController,
-                          maxLines: 2,
-                          decoration: InputDecoration(
-                            labelText: 'Mô Tả',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            if (value != null && value.trim().length > 255) {
-                              return 'Mô tả không được quá 255 kí tự';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: priceController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.]'),
-                            ),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'Giá Vé(VND)*',
-                            suffixText: 'VND',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Vui lòng nhập giá vé';
-                            }
-                            final price = double.tryParse(value.trim());
-                            if (price == null || !price.isFinite || price < 0) {
-                              return 'Giá Vé không được là số âm';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: quantityController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'Tổng số lượng vé',
-                            helperText: 'Đã bán: ${ticketType.soldQuantity} vé',
-                            border: const OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Vui lòng nhập số lượng';
-                            }
-                            final quantity = int.tryParse(value.trim());
-                            if (quantity == null || quantity < 1) {
-                              return 'Số lượng phải lớn hơn 0';
-                            }
-                            if (quantity < ticketType.soldQuantity) {
-                              return 'Không thể nhỏ hơn số đã bán';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: isSaving
-                        ? null
-                        : () => Navigator.pop(dialogContext, false),
-                    child: const Text('Hủy'),
-                  ),
-                  FilledButton(
-                    onPressed: isSaving
-                        ? null
-                        : () {
-                            if (!formKey.currentState!.validate()) {
-                              return;
-                            }
-                            setDialogState(() {
-                              isSaving = true;
-                            });
-                            Navigator.pop(dialogContext, true);
-                          },
-                    child: isSaving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Lưu thay đổi'),
-                  ),
-                ],
-              );
-            },
-          );
-        },
+    if (updated == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cập nhật loại vé thành công.')),
       );
-      if (confirmed != true || !context.mounted) {
-        return;
-      }
-      final request = TicketTypeRequest(
-        name: nameController.text.trim(),
-        description: descriptionController.text.trim().isEmpty
-            ? null
-            : descriptionController.text.trim(),
-        price: double.parse(priceController.text.trim()),
-        quantity: int.parse(quantityController.text.trim()),
-        saleStart: ticketType.saleStart,
-        saleEnd: ticketType.saleEnd,
-      );
-      try {
-        await ref
-            .read(ticketRepositoryProvider)
-            .updateTicketType(eventId, ticketType.id, request);
-        ref.invalidate(organizerEventTicketTypesProvider(eventId));
-        ref.invalidate(eventTicketTypesProvider(eventId));
-        if (!context.mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cập nhật loại vé thành công.')),
-        );
-      } catch (error) {
-        if (!context.mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể cập nhật loại vé: $error')),
-        );
-      }
-    } finally {
-      nameController.dispose();
-      descriptionController.dispose();
-      priceController.dispose();
-      quantityController.dispose();
     }
   }
 
@@ -310,6 +133,215 @@ class OrganizerTicketTypeCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EditTicketTypeDialog extends ConsumerStatefulWidget {
+  const _EditTicketTypeDialog({
+    required this.eventId,
+    required this.ticketType,
+  });
+
+  final int eventId;
+  final TicketType ticketType;
+
+  @override
+  ConsumerState<_EditTicketTypeDialog> createState() =>
+      _EditTicketTypeDialogState();
+}
+
+class _EditTicketTypeDialogState extends ConsumerState<_EditTicketTypeDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _descriptionController;
+  late final TextEditingController _priceController;
+  late final TextEditingController _quantityController;
+
+  bool _isSaving = false;
+  String? _submitError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.ticketType.name);
+    _descriptionController = TextEditingController(
+      text: widget.ticketType.description ?? '',
+    );
+    _priceController = TextEditingController(
+      text: widget.ticketType.price.toStringAsFixed(0),
+    );
+    _quantityController = TextEditingController(
+      text: widget.ticketType.quantity.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _descriptionController.dispose();
+    _priceController.dispose();
+    _quantityController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSaving) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSaving = true;
+      _submitError = null;
+    });
+
+    final request = TicketTypeRequest(
+      name: _nameController.text.trim(),
+      description: _descriptionController.text.trim().isEmpty
+          ? null
+          : _descriptionController.text.trim(),
+      price: double.parse(_priceController.text.trim()),
+      quantity: int.parse(_quantityController.text.trim()),
+      saleStart: widget.ticketType.saleStart,
+      saleEnd: widget.ticketType.saleEnd,
+    );
+
+    try {
+      await ref
+          .read(ticketRepositoryProvider)
+          .updateTicketType(widget.eventId, widget.ticketType.id, request);
+      if (!mounted) return;
+      ref.invalidate(organizerEventTicketTypesProvider(widget.eventId));
+      ref.invalidate(eventTicketTypesProvider(widget.eventId));
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitError = 'Không thể cập nhật loại vé: $error';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Sửa Loại Vé'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Tên Loại Vé *',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Vui lòng nhập tên loại vé';
+                  }
+                  if (value.trim().length > 100) {
+                    return 'Tên không được quá 100 ký tự';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _descriptionController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Mô Tả',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value != null && value.trim().length > 255) {
+                    return 'Mô tả không được quá 255 kí tự';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _priceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Giá Vé (VND) *',
+                  suffixText: 'VND',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Vui lòng nhập giá vé';
+                  }
+                  final price = double.tryParse(value.trim());
+                  if (price == null || !price.isFinite || price < 0) {
+                    return 'Giá Vé không được là số âm';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _quantityController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'Tổng số lượng vé',
+                  helperText: 'Đã bán: ${widget.ticketType.soldQuantity} vé',
+                  border: const OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Vui lòng nhập số lượng';
+                  }
+                  final quantity = int.tryParse(value.trim());
+                  if (quantity == null || quantity < 1) {
+                    return 'Số lượng phải lớn hơn 0';
+                  }
+                  if (quantity < widget.ticketType.soldQuantity) {
+                    return 'Không thể nhỏ hơn số đã bán';
+                  }
+                  return null;
+                },
+              ),
+              if (_submitError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _submitError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context, false),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _isSaving ? null : _submit,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Lưu thay đổi'),
+        ),
+      ],
     );
   }
 }

@@ -197,13 +197,15 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   }
 
   Future<void> _selectDateTime({required bool isStart}) async {
+    final now = DateTime.now();
     final current = isStart ? _startTime : _endTime;
-    final initialDate = current ?? DateTime.now();
+    final initialDate = current ?? now;
+    final firstDate = initialDate.isBefore(now) ? initialDate : now;
 
     final date = await showDatePicker(
       context: context,
       initialDate: initialDate,
-      firstDate: DateTime.now(),
+      firstDate: firstDate,
       lastDate: DateTime(2100),
     );
 
@@ -558,8 +560,11 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
             },
           ),
           const SizedBox(height: 16),
-          DropdownButtonFormField(
-            initialValue: _selectedCategoryId,
+          DropdownButtonFormField<int>(
+            initialValue:
+                categories.any((c) => c.id == _selectedCategoryId)
+                    ? _selectedCategoryId
+                    : null,
             decoration: const InputDecoration(
               labelText: 'Danh Mục',
               border: OutlineInputBorder(),
