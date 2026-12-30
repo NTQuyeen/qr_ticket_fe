@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_state_view.dart';
+import '../../../../core/widgets/status_badge.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../bookings/data/models/booking_request.dart';
 import '../../../bookings/data/models/booking_response.dart';
 import '../../../bookings/presentation/providers/booking_providers.dart';
-import '../providers/event_providers.dart';
-
-import '../../../tickets/presentation/providers/ticket_providers.dart';
-import '../../../tickets/presentation/widgets/ticket_selection_section.dart';
-
-import 'package:go_router/go_router.dart';
-import '../../../auth/presentation/providers/auth_provider.dart';
-
-import '../../../tickets/presentation/widgets/organizer_ticket_type_card.dart';
-
-import '../../data/models/event.dart';
 import '../../../favorites/presentation/providers/favorite_providers.dart';
-import '../../../../core/config/app_config.dart';
+import '../../../tickets/data/models/ticket_type.dart';
+import '../../../tickets/presentation/providers/ticket_providers.dart';
+import '../../../tickets/presentation/widgets/organizer_ticket_type_card.dart';
+import '../../../tickets/presentation/widgets/ticket_selection_section.dart';
+import '../../data/models/event.dart';
+import '../providers/event_providers.dart';
 
 class EventDetailScreen extends ConsumerStatefulWidget {
   final int eventId;
@@ -34,24 +34,44 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
 
   String _formatDateTime(DateTime dateTime) {
     final local = dateTime.toLocal();
-
     final day = local.day.toString().padLeft(2, '0');
     final month = local.month.toString().padLeft(2, '0');
     final year = local.year;
     final hour = local.hour.toString().padLeft(2, '0');
     final minute = local.minute.toString().padLeft(2, '0');
+    return '$hour:$minute • $day/$month/$year';
+  }
 
-    return '$hour:$minute - $day/$month/$year';
+  String _formatPrice(num price) {
+    final value = price.toStringAsFixed(0);
+    return '${value.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => '.')} đ';
+  }
+
+  int _calculateTotalQuantity() {
+    return _selectedQuantities.values.fold(0, (sum, qty) => sum + qty);
+  }
+
+  double _calculateTotalPrice(List<TicketType> ticketTypes) {
+    double total = 0;
+    for (final ticket in ticketTypes) {
+      final qty = _selectedQuantities[ticket.id] ?? 0;
+      total += ticket.price * qty;
+    }
+    return total;
   }
 
   Future<void> _createBooking() async {
     if (_isBooking) return;
-    // FIX LỖI LOGIC 2: Kiểm tra người dùng đã đăng nhập chưa
     final authState = ref.read(authProvider);
     if (authState.value == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng đăng nhập để đặt vé.')),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Vui lòng đăng nhập để đặt vé.'),
+          ),
+        );
       context.push('/login');
       return;
     }
@@ -65,9 +85,14 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         )
         .toList();
     if (items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn ít nhất một vé.')),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Vui lòng chọn ít nhất một vé.'),
+          ),
+        );
       return;
     }
     setState(() => _isBooking = true);
@@ -77,7 +102,6 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       final BookingResponse booking = await createBooking(request);
       if (!mounted) return;
 
-      // FIX LỖI LOGIC 1: Làm mới kho vé trên màn hình & reset số lượng đã chọn
       ref.invalidate(eventTicketTypesProvider(widget.eventId));
       ref.invalidate(myBookingsProvider);
       ref.invalidate(myTicketsProvider);
@@ -91,14 +115,26 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       }
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.error,
+            content: Text(error.message),
+          ),
+        );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Không thể đặt vé: $error')));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.error,
+            content: Text('Không thể đặt vé: $error'),
+          ),
+        );
     } finally {
       if (mounted) {
         setState(() => _isBooking = false);
@@ -118,6 +154,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
+            behavior: SnackBarBehavior.floating,
             content: Text(
               isNowFavorite
                   ? 'Đã thêm vào danh sách yêu thích.'
@@ -129,8 +166,121 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error.toString())));
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.error,
+            content: Text(error.toString()),
+          ),
+        );
     }
+  }
+
+  Widget _buildFallbackHero() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppColors.primary, AppColors.primaryDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.event_rounded,
+        size: 64,
+        color: Colors.white.withValues(alpha: 0.35),
+      ),
+    );
+  }
+
+  Widget _buildStickyBookingBar(List<TicketType> ticketTypes) {
+    final totalQuantity = _calculateTotalQuantity();
+    final totalPrice = _calculateTotalPrice(ticketTypes);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: const Border(top: BorderSide(color: AppColors.border)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      totalQuantity > 0
+                          ? 'Tổng cộng ($totalQuantity vé)'
+                          : 'Chưa chọn vé',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      totalQuantity > 0
+                          ? (totalPrice <= 0
+                                ? 'Miễn phí'
+                                : _formatPrice(totalPrice))
+                          : 'Chọn vé ở trên',
+                      style: TextStyle(
+                        fontSize: totalQuantity > 0 ? 18 : 14,
+                        fontWeight: FontWeight.w800,
+                        color: totalQuantity > 0
+                            ? AppColors.primary
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                onPressed: _isBooking ? null : _createBooking,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(156, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: _isBooking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.confirmation_number_rounded, size: 18),
+                label: Text(
+                  _isBooking ? 'Đang đặt...' : 'Đặt vé ngay',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -151,180 +301,256 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         ? ref.watch(organizerEventTicketTypesProvider(widget.eventId))
         : ref.watch(eventTicketTypesProvider(widget.eventId));
 
-    final currentEvent = eventAsync.value;
     final isFavorite = favoriteIds.contains(widget.eventId);
+    final ticketTypesValue = ticketTypesAsync.value;
+    final showStickyBar =
+        !isOrganizer &&
+        eventAsync.hasValue &&
+        ticketTypesValue != null &&
+        ticketTypesValue.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Chi tiết sự kiện'),
-        actions: [
-          if (isParticipant && currentEvent != null)
-            IconButton(
-              tooltip: isFavorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích',
-              onPressed: () => _toggleFavorite(currentEvent),
-              icon: Icon(
-                isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: isFavorite ? Colors.red : null,
-              ),
-            ),
-        ],
-      ),
+      backgroundColor: AppColors.background,
+      bottomNavigationBar: showStickyBar
+          ? _buildStickyBookingBar(ticketTypesValue)
+          : null,
       body: eventAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 48),
-                const SizedBox(height: 12),
-                const Text(
-                  'Không thể tải chi tiết sự kiện.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  error.toString(),
-                  textAlign: TextAlign.center,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () {
-                    ref.invalidate(
-                      isOrganizer
-                          ? organizerEventDetailProvider(widget.eventId)
-                          : eventDetailProvider(widget.eventId),
-                    );
-                  },
-                  child: const Text('Thử lại'),
-                ),
-              ],
-            ),
+        error: (error, stackTrace) => Scaffold(
+          appBar: AppBar(title: const Text('Chi tiết sự kiện')),
+          body: AppErrorState(
+            title: 'Không thể tải chi tiết sự kiện',
+            message: error.toString(),
+            onRetry: () {
+              ref.invalidate(
+                isOrganizer
+                    ? organizerEventDetailProvider(widget.eventId)
+                    : eventDetailProvider(widget.eventId),
+              );
+            },
           ),
         ),
         data: (event) {
           final theme = Theme.of(context);
           final resolvedImageUrl = AppConfig.resolveImageUrl(event.imageUrl);
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 32),
-            children: [
-              if (resolvedImageUrl != null)
-                Image.network(
-                  resolvedImageUrl,
-                  width: double.infinity,
-                  height: 240,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      height: 200,
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.image_not_supported_outlined,
-                        size: 56,
+
+          return CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                expandedHeight: 250,
+                pinned: true,
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                leading: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: CircleAvatar(
+                    backgroundColor: Colors.black.withValues(alpha: 0.42),
+                    child: IconButton(
+                      tooltip: 'Quay lại',
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
                       ),
-                    );
-                  },
-                )
-              else
-                Container(
-                  height: 180,
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.event, size: 56),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                  ),
                 ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      event.title,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    _InfoRow(
-                      icon: Icons.location_on_outlined,
-                      label: 'Địa điểm',
-                      value: event.location,
-                    ),
-                    const SizedBox(height: 16),
-                    _InfoRow(
-                      icon: Icons.calendar_month_outlined,
-                      label: 'Bắt đầu',
-                      value: _formatDateTime(event.startTime),
-                    ),
-                    const SizedBox(height: 16),
-                    _InfoRow(
-                      icon: Icons.event_available_outlined,
-                      label: 'Kết thúc',
-                      value: _formatDateTime(event.endTime),
-                    ),
-                    if (event.categoryName != null &&
-                        event.categoryName!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      _InfoRow(
-                        icon: Icons.category_outlined,
-                        label: 'Danh mục',
-                        value: event.categoryName!,
-                      ),
-                    ],
-                    if (event.organizerName != null &&
-                        event.organizerName!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      _InfoRow(
-                        icon: Icons.person_outline,
-                        label: 'Ban tổ chức',
-                        value: event.organizerName!,
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Text(
-                      'Mô tả sự kiện',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      event.description?.trim().isNotEmpty == true
-                          ? event.description!
-                          : 'Chưa có mô tả cho sự kiện này.',
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Các loại vé',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ticketTypesAsync.when(
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
+                actions: [
+                  if (isParticipant)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: CircleAvatar(
+                        backgroundColor: Colors.black.withValues(alpha: 0.42),
+                        child: IconButton(
+                          tooltip: isFavorite
+                              ? 'Bỏ yêu thích'
+                              : 'Thêm vào yêu thích',
+                          onPressed: () => _toggleFavorite(event),
+                          icon: Icon(
+                            isFavorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: isFavorite ? AppColors.error : Colors.white,
+                          ),
                         ),
                       ),
-                      error: (error, stackTrace) => Card(
-                        child: Padding(
+                    ),
+                ],
+                flexibleSpace: FlexibleSpaceBar(
+                  background: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (resolvedImageUrl != null)
+                        Image.network(
+                          resolvedImageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _buildFallbackHero(),
+                        )
+                      else
+                        _buildFallbackHero(),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.black.withValues(alpha: 0.35),
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.55),
+                            ],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.5, 1.0],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (event.categoryName != null &&
+                          event.categoryName!.trim().isNotEmpty) ...[
+                        StatusBadge(
+                          label: event.categoryName!,
+                          foregroundColor: AppColors.primary,
+                          backgroundColor: AppColors.primarySoft,
+                          icon: Icons.local_activity_outlined,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      Text(
+                        event.title,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Event info summary card
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          children: [
+                            _InfoRow(
+                              icon: Icons.calendar_month_outlined,
+                              label: 'Thời gian',
+                              value:
+                                  '${_formatDateTime(event.startTime)}\nđến ${_formatDateTime(event.endTime)}',
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Divider(
+                                height: 1,
+                                color: AppColors.border,
+                              ),
+                            ),
+                            _InfoRow(
+                              icon: Icons.location_on_outlined,
+                              label: 'Địa điểm',
+                              value: event.location,
+                            ),
+                            if (event.organizerName != null &&
+                                event.organizerName!.trim().isNotEmpty) ...[
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 12),
+                                child: Divider(
+                                  height: 1,
+                                  color: AppColors.border,
+                                ),
+                              ),
+                              _InfoRow(
+                                icon: Icons.business_outlined,
+                                label: 'Ban tổ chức',
+                                value: event.organizerName!,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+                      Text(
+                        'Mô tả sự kiện',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          event.description?.trim().isNotEmpty == true
+                              ? event.description!
+                              : 'Chưa có mô tả cho sự kiện này.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 14.5,
+                            height: 1.55,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 24),
+                      Text(
+                        isOrganizer ? 'Các loại vé' : 'Chọn loại vé',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ticketTypesAsync.when(
+                        loading: () => const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: CircularProgressIndicator(),
+                          ),
+                        ),
+                        error: (error, stackTrace) => Container(
                           padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.border),
+                          ),
                           child: Column(
                             children: [
-                              const Text('Không thể tải danh sách loại vé'),
-                              const SizedBox(height: 8),
+                              const Text(
+                                'Không thể tải danh sách loại vé',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 6),
                               Text(
                                 error.toString(),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 12),
                               OutlinedButton(
                                 onPressed: () {
                                   ref.invalidate(
@@ -342,126 +568,147 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                             ],
                           ),
                         ),
-                      ),
-                      data: (ticketTypes) {
-                        if (ticketTypes.isEmpty) {
-                          return const Card(
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text('Sự kiện hiện chưa có loại vé'),
-                            ),
-                          );
-                        }
-                        if (isOrganizer) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (event.status.toUpperCase() != 'DRAFT')
-                                Card(
-                                  color:
-                                      theme.colorScheme.surfaceContainerHighest,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Row(
+                        data: (ticketTypes) {
+                          if (ticketTypes.isEmpty) {
+                            return Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: const Text(
+                                'Sự kiện hiện chưa mở bán loại vé nào.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            );
+                          }
+                          if (isOrganizer) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (event.status.toUpperCase() != 'DRAFT')
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceMuted,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    child: const Row(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Icon(Icons.lock_outline),
+                                        Icon(
+                                          Icons.lock_outline_rounded,
+                                          color: AppColors.textSecondary,
+                                        ),
                                         SizedBox(width: 12),
                                         Expanded(
                                           child: Text(
                                             'Sự kiện đã được công bố hoặc đã hủy. '
                                             'Thông tin sự kiện và các loại vé không thể chỉnh sửa.',
+                                            style: TextStyle(
+                                              color: AppColors.textSecondary,
+                                              height: 1.4,
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
+                                ...ticketTypes.map(
+                                  (ticketType) => OrganizerTicketTypeCard(
+                                    eventId: widget.eventId,
+                                    ticketType: ticketType,
+                                    isEditable:
+                                        event.status.toUpperCase() == 'DRAFT',
+                                  ),
                                 ),
-                              ...ticketTypes.map(
-                                (ticketType) => OrganizerTicketTypeCard(
-                                  eventId: widget.eventId,
-                                  ticketType: ticketType,
-                                  isEditable:
-                                      event.status.toUpperCase() == 'DRAFT',
-                                ),
-                              ),
-                              Card(
-                                color: Colors.blue.shade50,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Row(
-                                      children: [
-                                        Icon(
-                                          Icons.admin_panel_settings,
-                                          color: Colors.blue,
-                                        ),
-                                        SizedBox(width: 8),
-                                        Text(
-                                          'Chế độ ban tổ chức',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 16,
-                                            color: Colors.blue,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    const Text(
-                                      'Bạn đang xem sự kiện với tư cách Ban tổ chức. '
-                                      'Tài khoản này dùng để quản lý sự kiện và soát vé, '
-                                      'không dùng để mua vé.',
-                                    ),
-                                    const SizedBox(height: 14),
-                                    FilledButton.tonalIcon(
-                                      onPressed: () {
-                                        context.push(
-                                          '/organizer/events/${widget.eventId}/check-ins',
-                                        );
-                                      },
-                                      icon: const Icon(Icons.history),
-                                      label: const Text('Xem lịch sử Check-in'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          );
-                        }
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TicketSelectionSection(
-                              ticketTypes: ticketTypes,
-                              selectedQuantities: _selectedQuantities,
-                              onSelectionChanged: (quantities) {
-                                _selectedQuantities = quantities;
-                              },
-                            ),
-                            const SizedBox(height: 20),
-                            FilledButton.icon(
-                              onPressed: _isBooking ? null : _createBooking,
-                              icon: _isBooking
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primarySoft,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.25,
                                       ),
-                                    )
-                                  : const Icon(Icons.confirmation_num),
-                              label: Text(
-                                _isBooking ? 'Đang đặt vé...' : 'Đặt vé ngay',
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Row(
+                                        children: [
+                                          Icon(
+                                            Icons.admin_panel_settings_rounded,
+                                            color: AppColors.primary,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            'Chế độ ban tổ chức',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 16,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      const Text(
+                                        'Bạn đang xem sự kiện với tư cách Ban tổ chức. '
+                                        'Tài khoản này dùng để quản lý sự kiện và soát vé, '
+                                        'không dùng để mua vé.',
+                                        style: TextStyle(
+                                          color: AppColors.textPrimary,
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      FilledButton.tonalIcon(
+                                        onPressed: () {
+                                          context.push(
+                                            '/organizer/events/${widget.eventId}/check-ins',
+                                          );
+                                        },
+                                        icon: const Icon(Icons.history_rounded),
+                                        label: const Text(
+                                          'Xem lịch sử Check-in',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
+                          return TicketSelectionSection(
+                            ticketTypes: ticketTypes,
+                            selectedQuantities: _selectedQuantities,
+                            showTitle: false,
+                            showSummaryCard: false,
+                            onSelectionChanged: (quantities) {
+                              setState(() {
+                                _selectedQuantities = quantities;
+                              });
+                            },
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -488,15 +735,39 @@ class _InfoRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon),
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 20, color: AppColors.primary),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 4),
-              Text(value),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  height: 1.35,
+                ),
+              ),
             ],
           ),
         ),
